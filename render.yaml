@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: avtowash-bot
+    runtime: python
+    plan: free
+    # gcc bo'lsa core.c kompilyatsiya qilinadi; bo'lmasa bot Python zaxira kodi bilan ishlayveradi
+    buildCommand: pip install -r requirements.txt && (gcc -shared -fPIC -O2 -o libcore.so core.c || echo "gcc topilmadi - Python zaxira ishlaydi")
+    startCommand: python bot.py
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
