@@ -427,6 +427,9 @@ async def pick_car(update, ctx):
 
 async def pick_day(update, ctx):
     date_iso = update.callback_query.data.split(":", 1)[1]
+    today = db.now().date()
+    if date_iso not in {(today + timedelta(days=i)).isoformat() for i in range(3)}:
+        return await goto(update, ctx, DAY)
     ctx.user_data["order"]["date"] = date_iso
     return await goto(update, ctx, TIME)
 
@@ -497,8 +500,11 @@ async def confirm_order(update, ctx):
         await q.edit_message_text("Sessiya tugadi. /start ni bosing.")
         return ConversationHandler.END
     await qa(q)
-    if db.slot_count(o["date"], o["time"]) >= config.MAX_PER_SLOT:
-        await q.message.reply_text("Afsus, bu vaqt hozir band bo'ldi. Boshqa vaqtni tanlang 👇")
+    if o["date"] < db.now().date().isoformat():
+        await q.message.reply_text("Tanlangan kun o'tib ketdi. Boshqa kunni tanlang 👇")
+        return await goto(update, ctx, DAY)
+    if o["time"] not in free_slots(o["date"]):
+        await q.message.reply_text("Afsus, bu vaqt band bo'ldi yoki o'tib ketdi. Boshqa vaqtni tanlang 👇")
         return await goto(update, ctx, TIME)
     o["id"] = db.add_order(o)
     saved = db.get_order(o["id"])
