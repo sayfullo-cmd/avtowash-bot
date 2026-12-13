@@ -506,6 +506,9 @@ async def confirm_order(update, ctx):
     if o["time"] not in free_slots(o["date"]):
         await q.message.reply_text("Afsus, bu vaqt band bo'ldi yoki o'tib ketdi. Boshqa vaqtni tanlang 👇")
         return await goto(update, ctx, TIME)
+    if db.active_orders(update.effective_user.id) >= 3:
+        await q.message.reply_text("Sizda 3 ta faol buyurtma bor. Avval ulardan birini yakunlang yoki bekor qiling.")
+        return ConversationHandler.END
     o["id"] = db.add_order(o)
     saved = db.get_order(o["id"])
     ctx.application.create_task(sheets.push(saved))  # Google Sheets'ga yozish (fonda)

@@ -126,6 +126,13 @@ def count_user_orders(uid: int) -> int:
         ).fetchone()[0]
 
 
+def active_orders(uid: int) -> int:
+    with closing(_conn()) as c:
+        return c.execute(
+            "SELECT COUNT(*) FROM orders WHERE user_id=? AND status IN ('new','confirmed')", (uid,)
+        ).fetchone()[0]
+
+
 def slot_count(date: str, time: str) -> int:
     with closing(_conn()) as c:
         return c.execute(
