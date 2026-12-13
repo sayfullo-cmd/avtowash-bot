@@ -1,0 +1,10 @@
+{
+  "name": "avtowash-miniapp-host",
+  "private": true,
+  "scripts": {
+    "deploy": "tgcloud push",
+    "status": "tgcloud status",
+    "preview": "python -m http.server 8080 --directory miniapp"
+  },
+  "devDependencies": {"@tgcloud/cli":"^0.3.0"}
+}
