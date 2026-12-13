@@ -427,6 +427,9 @@ async def pick_car(update, ctx):
 
 async def pick_day(update, ctx):
     date_iso = update.callback_query.data.split(":", 1)[1]
+    today = db.now().date()
+    if date_iso not in {(today + timedelta(days=i)).isoformat() for i in range(3)}:
+        return await goto(update, ctx, DAY)
     ctx.user_data["order"]["date"] = date_iso
     return await goto(update, ctx, TIME)
 
@@ -456,6 +459,9 @@ async def got_location(update, ctx):
         if len(text) < 5:
             await msg.reply_text("Manzil juda qisqa. Iltimos, ko'cha va uy raqamini yozing yoki joylashuvni yuboring.")
             return LOCATION
+        if len(text) > 200:
+            await msg.reply_text("Manzil juda uzun. 200 belgidan oshirmang.")
+            return LOCATION
         o["address"], o["lat"], o["lon"] = text, None, None
     return await goto(update, ctx, PHONE)
 
@@ -478,6 +484,9 @@ async def got_phone(update, ctx):
     digits = re.sub(r"\D", "", phone)
     if len(digits) == 9:  # 901234567 -> 998901234567
         digits = "998" + digits
+    if not 9 <= len(digits) <= 15:
+        await msg.reply_text("Raqam noto'g'ri ko'rinadi. Masalan: +998901234567")
+        return PHONE
     o["phone"] = "+" + digits
     db.save_phone(update.effective_user.id, o["phone"])
     return await goto(update, ctx, CONFIRM)
@@ -491,8 +500,11 @@ async def confirm_order(update, ctx):
         await q.edit_message_text("Sessiya tugadi. /start ni bosing.")
         return ConversationHandler.END
     await qa(q)
-    if db.slot_count(o["date"], o["time"]) >= config.MAX_PER_SLOT:
-        await q.message.reply_text("Afsus, bu vaqt hozir band bo'ldi. Boshqa vaqtni tanlang 👇")
+    if o["date"] < db.now().date().isoformat():
+        await q.message.reply_text("Tanlangan kun o'tib ketdi. Boshqa kunni tanlang 👇")
+        return await goto(update, ctx, DAY)
+    if o["time"] not in free_slots(o["date"]):
+        await q.message.reply_text("Afsus, bu vaqt band bo'ldi yoki o'tib ketdi. Boshqa vaqtni tanlang 👇")
         return await goto(update, ctx, TIME)
     o["id"] = db.add_order(o)
     saved = db.get_order(o["id"])
@@ -569,7 +581,7 @@ async def rate_order(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     _, oid, stars = q.data.split(":")
     o = db.get_order(int(oid))
-    if not o or o["user_id"] != q.from_user.id or o["status"] != "done":
+    if stars not in ("1", "3", "5") or not o or o["user_id"] != q.from_user.id or o["status"] != "done":
         await qa(q)
         return
     db.set_rating(int(oid), int(stars))
