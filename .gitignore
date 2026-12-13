@@ -1,9 +1,41 @@
-__pycache__/
-*.pyc
-*.db
-*.dll
-*.so
-*.exe
+# Secrets and local environment
 .env
+.env.*
+!.env.example
+
+# Runtime database and backups
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+backups/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Native build artifacts
+*.so
+*.dll
+*.dylib
+*.o
+*.exe
+
+# Logs
+*.log
+logs/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test natijalari
 .coverage
 htmlcov/
