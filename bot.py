@@ -581,7 +581,7 @@ async def rate_order(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     _, oid, stars = q.data.split(":")
     o = db.get_order(int(oid))
-    if not o or o["user_id"] != q.from_user.id or o["status"] != "done":
+    if stars not in ("1", "3", "5") or not o or o["user_id"] != q.from_user.id or o["status"] != "done":
         await qa(q)
         return
     db.set_rating(int(oid), int(stars))
