@@ -9,7 +9,8 @@ import os
 # ---------- Maxfiy sozlamalar (hostingda Environment Variables sifatida) ----------
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_IDS = [
-    int(x) for x in os.getenv("ADMIN_IDS", "7243180885").replace(" ", "").split(",") if x.lstrip("-").isdigit()
+    int(value) for value in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",")
+    if value.isdigit() and int(value) > 0
 ]
 DB_PATH = os.getenv("DB_PATH", "avtowash.db")
 
