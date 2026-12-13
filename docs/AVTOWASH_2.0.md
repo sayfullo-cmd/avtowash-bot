@@ -32,5 +32,27 @@ Asosiy tamoyil: mavjud Telegram bot, SQLite ma'lumotlari, C hisob-kitob moduli v
 - Filiallar, xizmat zonalari va bandlik tahlili.
 - Mijoz roziligi, ma'lumotlarni saqlash muddati va o'chirish jarayoni.
 
+
+## Hosting arxitekturasi — Telegram Serverless + budget backend
+
+Telegram Serverless Mini App frontendini `https://app<app_id>.tgcloud.ai/` manzilida joylashtira oladi. Platformaning backend modullari JavaScript/V8 muhitida ishlaydi; mavjud Python `bot.py` fayli u yerda to'g'ridan-to'g'ri ishga tushmaydi.
+
+### Dastlabki, xavfsiz gibrid variant
+- Mini App frontend: Telegram Serverless static hosting.
+- Asosiy bot va biznes mantiq: mavjud Python bot, budget hostingda.
+- Asosiy ma'lumotlar manbasi: Python backenddagi SQLite, faqat doimiy disk bilan.
+- Mini App API: Python backenddagi HTTPS API; Telegram `initData` server tomonda BOT_TOKEN yordamida tekshiriladi. `initDataUnsafe` yoki frontend yuborgan Telegram user ID'ga ishonilmaydi.
+- Google Sheets: faqat backenddan sinxronlanadi. Mini App hech qachon Sheets webhook URL yoki `SHEETS_SECRET` ni olmaydi. Mavjud `sheets.py` va Apps Script integratsiyasi dastlab saqlanadi.
+- Agar Telegram Serverless endpointlari keyinchalik bridge sifatida ishlatilsa, serverlararo autentifikatsiya alohida sir bilan himoyalanadi; sir frontend kodiga joylanmaydi.
+
+### Keyingi bosqich — to'liq Telegram Serverless migratsiyasi
+Agar amaliy sinovlar muvaffaqiyatli o'tsa, Python bot funksiyalari JavaScript handler/endpoint/task modullariga bosqichma-bosqich ko'chirilishi mumkin. Shunda Telegram Serverless SQLite bazasi asosiy baza bo'ladi, Google Sheets esa tashqi hisobot/sinxron nusxa sifatida qoladi. Migratsiya vaqtida eski SQLite buyurtmalari tekshirilib ko'chirilmaguncha eski bot o'chirilmaydi.
+
+### Google Sheets sinxronlash qoidalari
+- Buyurtma avval asosiy bazaga yoziladi; Sheets sinxronlash keyin fon vazifasida bajariladi.
+- Sinxronlash muvaffaqiyatsiz bo'lsa, buyurtma yo'qolmaydi; qayta urinish va xato logi bo'ladi.
+- Bir buyurtma qayta yuborilganda dublikat qator hosil qilmaslik uchun order ID bo'yicha upsert/idempotency qo'llanadi.
+- Telefon, manzil va koordinatalar faqat zarur bo'lsa yuboriladi; Google Sheet ulashish huquqlari cheklanadi.
+
 ## Budget hosting tamoyili
 Dastlab mavjud arzon hosting va SQLite bilan ishlash mumkin, lekin SQLite fayli doimiy diskda bo'lishi shart. Agar hosting doimiy disk bermasa, production buyurtmalarini faqat Google Sheets'ga tayanib qoldirmaslik kerak; boshqariladigan PostgreSQL'ga o'tish rejalashtiriladi. Narx va limitlar deploy vaqtida qayta tekshiriladi.
