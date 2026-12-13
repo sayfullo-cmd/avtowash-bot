@@ -4,6 +4,9 @@ Tayyor bot. **Kod yozish shart emas**: bot tokeni, o'zingizning Telegram ID raqa
 
 ## Nimalar bor
 
+> AvtoWash 2.0 yangilanishlari `avtowash-2.0` branchida olib boriladi. Asosiy `main` branch saqlanadi. Rivojlantirish rejasi: [`docs/AVTOWASH_2.0.md`](docs/AVTOWASH_2.0.md).
+
+
 **Mijoz uchun:**
 - 🚗 Buyurtma berish: xizmat → avto turi → kun → vaqt → manzil/lokatsiya → telefon → tasdiqlash
 - 💰 Narxlar, 📋 Buyurtmalarim (bekor qilish bilan), ℹ️ Biz haqimizda, 📞 Aloqa
@@ -101,13 +104,13 @@ GitHub'da `config.py` → ✏️ → o'zgartiring → **Commit**. (Narxlar, ish 
 | Nomi | Majburiymi | Nima |
 |---|---|---|
 | `BOT_TOKEN` | ha | BotFather tokeni |
-| `ADMIN_IDS` | ha | Admin ID (vergul bilan bir nechta) |
+| `ADMIN_IDS` | ha | Admin ID (vergul bilan bir nechta; kod ichida standart admin ID yo'q) |
 | `SHEETS_WEBHOOK_URL` | yo'q | Apps Script Web app URL |
 | `SHEETS_SECRET` | yo'q | Apps Script'dagi `SECRET` bilan bir xil parol |
 
 ## Cheklovlar
 
-- Bepul hostingda `avtowash.db` yangi versiya yuklanganda o'chib ketishi mumkin, lekin buyurtmalar admin chatida va **Google Sheets'da saqlanadi**.
+- Hostingda doimiy disk sozlanmagan bo'lsa, `avtowash.db` qayta deploy yoki restartdan keyin yo'qolishi mumkin. Google Sheets zaxira nusxasi bo'lishi mumkin, lekin asosiy ma'lumotlar bazasi o'rnini bosmaydi.
 - Render bepul serveri uxlab qolishi mumkin (5-qadamdagi UptimeRobot buni hal qiladi). Bepul hosting shartlari o'zgarib turadi, Render saytida tekshirib oling.
 - Google Sheets ishlamay qolsa ham bot buyurtmalarni qabul qilaveradi (xato faqat logga yoziladi).
 
