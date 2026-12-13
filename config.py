@@ -13,6 +13,7 @@ ADMIN_IDS = [
     if value.isdigit() and int(value) > 0
 ]
 DB_PATH = os.getenv("DB_PATH", "avtowash.db")
+MINI_APP_URL = os.getenv("MINI_APP_URL", "").strip()
 
 # ---------- Brend va aloqa ----------
 BRAND = "AvtoWash"
