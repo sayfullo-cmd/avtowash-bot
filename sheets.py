@@ -28,6 +28,11 @@ def enabled() -> bool:
     return bool(URL)
 
 
+def safe_cell(value: str) -> str:
+    """Jadvalda formula sifatida bajarilib ketmasligi uchun matnni zararsizlantiradi."""
+    return "'" + value if value.startswith(("=", "+", "-", "@")) else value
+
+
 def build_row(o: dict, user: dict) -> list:
     import config  # kechiktirilgan import: sinovda config o'zgartirilishi mumkin
 
@@ -35,14 +40,14 @@ def build_row(o: dict, user: dict) -> list:
     return [
         o["id"],
         o.get("created", ""),
-        user.get("name", ""),
+        safe_cell(user.get("name") or ""),
         ("@" + user["username"]) if user.get("username") else "",
         o.get("phone", ""),
         config.SERVICES[o["service"]][0],
         config.CAR_CLASSES[o["car"]][0],
         o["date"],
         o["time"],
-        o.get("address") or "",
+        safe_cell(o.get("address") or ""),
         f"https://maps.google.com/?q={lat},{lon}" if lat else "",
         o["price"],
         o.get("discount") or 0,
