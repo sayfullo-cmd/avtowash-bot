@@ -6,9 +6,10 @@ import logging
 import os
 import re
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qs, parse_qsl, urlsplit
+from urllib.request import Request, urlopen
 
 import config
 import core_bridge
@@ -25,14 +26,17 @@ def verify_init_data(raw: str) -> dict | None:
     if not raw or not config.BOT_TOKEN:
         return None
     try:
-        values = dict(parse_qsl(raw, keep_blank_values=True))
+        pairs = parse_qsl(raw, keep_blank_values=True)
+        values = dict(pairs)
+        if len(values) != len(pairs):
+            return None
         received_hash = values.pop("hash", "")
         auth_date = int(values.get("auth_date", "0"))
         now_ts = int(db.now().timestamp())
-        if not received_hash or auth_date > now_ts + 60 or now_ts - auth_date > 86400:
+        if not received_hash or auth_date > now_ts + 60 or now_ts - auth_date > 3600:
             return None
         check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
-        secret_key = hmac.new(b"WebAppData", config.BOT_TOKEN.encode(), hashlib.sha256).digest()
+        secret_key = hmac.new(config.BOT_TOKEN.encode(), b"WebAppData", hashlib.sha256).digest()
         expected = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, received_hash):
             return None
@@ -44,7 +48,7 @@ def verify_init_data(raw: str) -> dict | None:
         return None
 
 
-def _public_config() -> dict:
+def _public_config(user: dict) -> dict:
     today = db.now().date()
     return {
         "brand": config.BRAND,
@@ -59,6 +63,8 @@ def _public_config() -> dict:
         ],
         "dates": [(today + timedelta(days=i)).isoformat() for i in range(3)],
         "slots": config.SLOTS,
+        "firstOrder": db.count_user_orders(user["id"]) == 0,
+        "firstOrderDiscount": config.FIRST_ORDER_DISCOUNT,
         "contactPhone": config.CONTACT_PHONE,
     }
 
@@ -87,6 +93,9 @@ def _create_order(user: dict, payload: dict) -> tuple[int, dict]:
         return 400, {"error": "Xizmat yoki avtomobil turi noto'g'ri."}
     if date not in allowed_dates or time not in config.SLOTS:
         return 400, {"error": "Sana yoki vaqt noto'g'ri. Qaytadan tanlang."}
+    slot_at = datetime.fromisoformat(f"{date}T{time}").replace(tzinfo=db.now().tzinfo)
+    if slot_at < db.now() + timedelta(minutes=config.MIN_LEAD_MINUTES):
+        return 400, {"error": "Bu vaqt juda yaqin yoki o'tib ketgan. Boshqa vaqt tanlang."}
     if not address or len(address) > 300:
         return 400, {"error": "Manzilni to'g'ri kiriting."}
     if not PHONE_RE.fullmatch(phone):
@@ -119,7 +128,52 @@ def _create_order(user: dict, payload: dict) -> tuple[int, dict]:
             log.warning("Mini App buyurtmasi Sheets'ga sinxronlanmadi: %s", message)
     except Exception:
         log.exception("Mini App Sheets sync error")
+    _notify_admins(saved)
     return 201, {"order": _safe_order(saved)}
+
+
+def _notify_admins(order: dict) -> None:
+    if not config.ADMIN_IDS:
+        return
+    import html
+    user = db.get_user(order["user_id"]) or {}
+    name = html.escape(user.get("name") or "Mijoz")
+    phone = html.escape(order.get("phone") or "")
+    address = html.escape(order.get("address") or "")
+    service = html.escape(config.SERVICES[order["service"]][0])
+    car = html.escape(config.CAR_CLASSES[order["car"]][0])
+    message = (
+        f"<b>🔔 Mini App orqali yangi buyurtma #{order['id']}</b>\n"
+        f"👤 {name}\n🚿 {service}\n🚗 {car}\n"
+        f"📅 {order['date']} · {order['time']}\n📍 {address}\n"
+        f"📞 {phone}\n💰 {order['price']:,} so'm"
+    )
+    url = f"https://api.telegram.org/bot{config.BOT_TOKEN}/sendMessage"
+    for admin_id in config.ADMIN_IDS:
+        try:
+            body = json.dumps({"chat_id": admin_id, "text": message, "parse_mode": "HTML"}).encode()
+            request = Request(url, data=body, headers={"Content-Type": "application/json"})
+            with urlopen(request, timeout=8) as response:
+                if response.status != 200:
+                    log.warning("Admin notification HTTP status: %s", response.status)
+        except Exception:
+            log.exception("Mini App admin notification failed for admin %s", admin_id)
+
+
+def _available_slots(date: str) -> list[str]:
+    allowed_dates = {(db.now().date() + timedelta(days=i)).isoformat() for i in range(3)}
+    if date not in allowed_dates:
+        return []
+    booked = db.slot_counts(date)
+    now = db.now()
+    available = []
+    for slot in config.SLOTS:
+        slot_at = datetime.fromisoformat(f"{date}T{slot}").replace(tzinfo=now.tzinfo)
+        if slot_at < now + timedelta(minutes=config.MIN_LEAD_MINUTES):
+            continue
+        if booked.get(slot, 0) < config.MAX_PER_SLOT:
+            available.append(slot)
+    return available
 
 
 class ApiHandler(BaseHTTPRequestHandler):
@@ -158,7 +212,10 @@ class ApiHandler(BaseHTTPRequestHandler):
         if not user:
             self._send(401, {"error": "Telegram sessiyasi tasdiqlanmadi. Botni qayta oching."})
         elif self.path == "/api/v1/config":
-            self._send(200, _public_config())
+            self._send(200, _public_config(user))
+        elif self.path.startswith("/api/v1/slots"):
+            date = parse_qs(urlsplit(self.path).query).get("date", [""])[0]
+            self._send(200, {"slots": _available_slots(date)})
         elif self.path == "/api/v1/orders":
             self._send(200, {"orders": [_safe_order(o) for o in db.user_orders(user["id"], limit=10)]})
         else:
