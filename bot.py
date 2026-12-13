@@ -456,6 +456,9 @@ async def got_location(update, ctx):
         if len(text) < 5:
             await msg.reply_text("Manzil juda qisqa. Iltimos, ko'cha va uy raqamini yozing yoki joylashuvni yuboring.")
             return LOCATION
+        if len(text) > 200:
+            await msg.reply_text("Manzil juda uzun. 200 belgidan oshirmang.")
+            return LOCATION
         o["address"], o["lat"], o["lon"] = text, None, None
     return await goto(update, ctx, PHONE)
 
