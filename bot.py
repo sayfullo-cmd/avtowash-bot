@@ -14,6 +14,8 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
+    MenuButtonWebApp,
+    WebAppInfo,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
     Update,
@@ -38,6 +40,7 @@ import config
 import core_bridge
 import db
 import sheets
+import api_server
 
 warnings.filterwarnings("ignore", category=PTBUserWarning)  # per_message haqidagi ma'lumotli ogohlantirish
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
@@ -67,10 +70,10 @@ PHONE_RE = re.compile(r"^\+?\d[\d\s\-()]{8,16}$")
 
 
 def main_menu() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        [[BTN_ORDER], [BTN_PRICES, BTN_MY], [BTN_ABOUT, BTN_CONTACT]],
-        resize_keyboard=True,
-    )
+    rows = [[BTN_ORDER], [BTN_PRICES, BTN_MY], [BTN_ABOUT, BTN_CONTACT]]
+    if config.MINI_APP_URL:
+        rows.insert(0, [KeyboardButton("🌐 AvtoWash Mini App", web_app=WebAppInfo(url=config.MINI_APP_URL))])
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
 
 
 def money(n: int) -> str:
@@ -800,6 +803,10 @@ def start_health_server() -> None:
 
 
 async def post_init(app: Application) -> None:
+    if config.MINI_APP_URL:
+        await app.bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(text="AvtoWash", web_app=WebAppInfo(url=config.MINI_APP_URL))
+        )
     await app.bot.set_my_commands(
         [
             BotCommand("start", "Botni boshlash"),
@@ -870,7 +877,7 @@ def main() -> None:
     if not config.ADMIN_IDS:
         sys.exit("ADMIN_IDS topilmadi. Hosting Environment Variables bo'limiga admin Telegram ID raqamini kiriting.")
     db.init()
-    start_health_server()
+    api_server.start()
     log.info("Hisob-kitob: %s", "C kutubxona (core.c) ishlatilmoqda" if core_bridge.using_c() else "Python zaxira kodi")
     log.info("Google Sheets: %s", "ulangan" if sheets.enabled() else "ulanmagan")
     log.info("%s boti ishga tushdi", config.BRAND)
