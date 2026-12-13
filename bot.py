@@ -14,6 +14,8 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
+    MenuButtonWebApp,
+    WebAppInfo,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
     Update,
@@ -38,6 +40,7 @@ import config
 import core_bridge
 import db
 import sheets
+import api_server
 
 warnings.filterwarnings("ignore", category=PTBUserWarning)  # per_message haqidagi ma'lumotli ogohlantirish
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
@@ -67,10 +70,10 @@ PHONE_RE = re.compile(r"^\+?\d[\d\s\-()]{8,16}$")
 
 
 def main_menu() -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(
-        [[BTN_ORDER], [BTN_PRICES, BTN_MY], [BTN_ABOUT, BTN_CONTACT]],
-        resize_keyboard=True,
-    )
+    rows = [[BTN_ORDER], [BTN_PRICES, BTN_MY], [BTN_ABOUT, BTN_CONTACT]]
+    if config.MINI_APP_URL:
+        rows.insert(0, [KeyboardButton("🌐 AvtoWash Mini App", web_app=WebAppInfo(url=config.MINI_APP_URL))])
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
 
 
 def money(n: int) -> str:
@@ -427,6 +430,13 @@ async def pick_car(update, ctx):
 
 async def pick_day(update, ctx):
     date_iso = update.callback_query.data.split(":", 1)[1]
+    allowed_dates = {
+        (db.now().date() + timedelta(days=offset)).isoformat()
+        for offset in range(3)
+    }
+    if date_iso not in allowed_dates:
+        await qa(update.callback_query, "Bu sana uchun buyurtma qabul qilinmaydi.", show_alert=True)
+        return await goto(update, ctx, DAY)
     ctx.user_data["order"]["date"] = date_iso
     return await goto(update, ctx, TIME)
 
@@ -434,7 +444,7 @@ async def pick_day(update, ctx):
 async def pick_time(update, ctx):
     t = update.callback_query.data.split(":", 1)[1]
     o = ctx.user_data["order"]
-    if t not in free_slots(o["date"]):
+    if t not in config.SLOTS or t not in free_slots(o["date"]):
         await qa(update.callback_query, "Bu vaqt band bo'lib qoldi, boshqasini tanlang", show_alert=True)
         return await goto(update, ctx, TIME)
     o["time"] = t
@@ -491,10 +501,19 @@ async def confirm_order(update, ctx):
         await q.edit_message_text("Sessiya tugadi. /start ni bosing.")
         return ConversationHandler.END
     await qa(q)
-    if db.slot_count(o["date"], o["time"]) >= config.MAX_PER_SLOT:
+    allowed_dates = {
+        (db.now().date() + timedelta(days=offset)).isoformat()
+        for offset in range(3)
+    }
+    if (o.get("service") not in config.SERVICES or o.get("car") not in config.CAR_CLASSES
+            or o.get("date") not in allowed_dates or o.get("time") not in config.SLOTS):
+        await q.message.reply_text("Buyurtma ma'lumotlari eskirgan. Iltimos, qaytadan tanlang.")
+        return await goto(update, ctx, SERVICE)
+    order_id = db.add_order_if_slot_available(o, config.MAX_PER_SLOT)
+    if order_id is None:
         await q.message.reply_text("Afsus, bu vaqt hozir band bo'ldi. Boshqa vaqtni tanlang 👇")
         return await goto(update, ctx, TIME)
-    o["id"] = db.add_order(o)
+    o["id"] = order_id
     saved = db.get_order(o["id"])
     ctx.application.create_task(sheets.push(saved))  # Google Sheets'ga yozish (fonda)
     await q.edit_message_text(
@@ -553,7 +572,9 @@ async def user_cancel_order(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not o or o["user_id"] != q.from_user.id or o["status"] not in ("new", "confirmed"):
         await qa(q, "Bu buyurtmani bekor qilib bo'lmaydi", show_alert=True)
         return
-    db.set_status(oid, "cancelled")
+    if not db.transition_status(oid, ("new", "confirmed"), "cancelled"):
+        await qa(q, "Buyurtma holati o'zgargan.", show_alert=True)
+        return
     o["status"] = "cancelled"
     ctx.application.create_task(sheets.push(o))
     await qa(q, "Bekor qilindi")
@@ -568,6 +589,9 @@ async def user_cancel_order(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def rate_order(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     _, oid, stars = q.data.split(":")
+    if stars not in {"1", "3", "5"}:
+        await qa(q, "Noto'g'ri baho.", show_alert=True)
+        return
     o = db.get_order(int(oid))
     if not o or o["user_id"] != q.from_user.id or o["status"] != "done":
         await qa(q)
@@ -658,12 +682,20 @@ async def admin_order_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not o:
         await qa(q, "Buyurtma topilmadi", show_alert=True)
         return
-    new_status = {"ok": "confirmed", "done": "done", "no": "cancelled"}[action]
-    allowed = {"ok": ("new",), "done": ("confirmed",), "no": ("new", "confirmed")}[action]
-    if o["status"] not in allowed:
-        await qa(q, f"Holat allaqachon: {STATUS[o['status']]}", show_alert=True)
+    transitions = {
+        "ok": ("confirmed", ("new",)),
+        "done": ("done", ("confirmed",)),
+        "no": ("cancelled", ("new", "confirmed")),
+    }
+    if action not in transitions:
+        await qa(q, "Noto'g'ri amal.", show_alert=True)
         return
-    db.set_status(o["id"], new_status)
+    new_status, allowed = transitions[action]
+    if not db.transition_status(o["id"], allowed, new_status):
+        latest = db.get_order(o["id"])
+        current = STATUS.get(latest["status"], "noma'lum") if latest else "topilmadi"
+        await qa(q, f"Buyurtma holati o'zgargan: {current}", show_alert=True)
+        return
     o["status"] = new_status
     ctx.application.create_task(sheets.push(o))
     await qa(q, "Bajarildi")
@@ -771,6 +803,10 @@ def start_health_server() -> None:
 
 
 async def post_init(app: Application) -> None:
+    if config.MINI_APP_URL:
+        await app.bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(text="AvtoWash", web_app=WebAppInfo(url=config.MINI_APP_URL))
+        )
     await app.bot.set_my_commands(
         [
             BotCommand("start", "Botni boshlash"),
@@ -839,9 +875,9 @@ def main() -> None:
     if not config.BOT_TOKEN:
         sys.exit("BOT_TOKEN topilmadi. Hostingda Environment Variables bo'limiga BOT_TOKEN qo'shing.")
     if not config.ADMIN_IDS:
-        log.warning("ADMIN_IDS berilmagan — buyurtmalar adminga yuborilmaydi!")
+        sys.exit("ADMIN_IDS topilmadi. Hosting Environment Variables bo'limiga admin Telegram ID raqamini kiriting.")
     db.init()
-    start_health_server()
+    api_server.start()
     log.info("Hisob-kitob: %s", "C kutubxona (core.c) ishlatilmoqda" if core_bridge.using_c() else "Python zaxira kodi")
     log.info("Google Sheets: %s", "ulangan" if sheets.enabled() else "ulanmagan")
     log.info("%s boti ishga tushdi", config.BRAND)

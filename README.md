@@ -4,6 +4,9 @@ Tayyor bot. **Kod yozish shart emas**: bot tokeni, o'zingizning Telegram ID raqa
 
 ## Nimalar bor
 
+> AvtoWash 2.0 yangilanishlari `avtowash-2.0` branchida olib boriladi. Asosiy `main` branch saqlanadi. Rivojlantirish rejasi: [`docs/AVTOWASH_2.0.md`](docs/AVTOWASH_2.0.md).
+
+
 **Mijoz uchun:**
 - 🚗 Buyurtma berish: xizmat → avto turi → kun → vaqt → manzil/lokatsiya → telefon → tasdiqlash
 - 💰 Narxlar, 📋 Buyurtmalarim (bekor qilish bilan), ℹ️ Biz haqimizda, 📞 Aloqa
@@ -96,18 +99,32 @@ gcc -O2 -o demo demo.c
 
 GitHub'da `config.py` → ✏️ → o'zgartiring → **Commit**. (Narxlar, ish vaqti, chegirma foizi, aloqa ma'lumotlari shu yerda.) Narxlar **namuna**: topshiriq talabiga ko'ra ularni haqiqiy bozor narxlariga qarab o'zgartirib, manbasini yozing.
 
+## Telegram Mini App (gibrid hosting)
+
+Mini App frontendini Telegram Serverless static hosting'da joylashtirish mumkin, Python bot va API esa hozircha budget hostingda qoladi. Bot va API bir xil SQLite bazasidan foydalanadi; buyurtmalar Google Sheets'ga backend orqali uzatiladi.
+
+1. miniapp/config.js ichidagi AVTOWASH_API_URL ni Render servisining HTTPS URL manziliga almashtiring.
+2. Serverless CLI uchun Node.js 18+ o'rnating va repo ichida npm install bajaring.
+3. npx tgcloud login uchun BotFather → Serverless → CLI Access token kerak. Bu token BOT_TOKEN bilan bir xil emas.
+4. Muhim: mavjud bot run_polling() bilan ishlaydi. Serverless loyihasi shu botga ulanganda Telegram webhookni boshqaradi. Shu sabab Mini App static hosting uchun alohida hosting bot ishlating; asosiy AvtoWash botini pollingda qoldiring.
+5. npm run deploy Mini App fayllarini Serverless'ga joylaydi va https://app<id>.tgcloud.ai/ manzilini beradi.
+6. Shu URL'ni asosiy bot hostingidagi MINI_APP_URL Environment Variable'iga qo'ying. Bot qayta ishga tushgach, Mini App tugmasi chiqadi.
+
+Mini App Telegram initData ni API'ga yuboradi. Python backend imzoni asosiy AvtoWash BOT_TOKEN bilan tekshiradi. SHEETS_SECRET hech qachon frontendga berilmaydi.
+
 ## Environment Variables
 
 | Nomi | Majburiymi | Nima |
 |---|---|---|
 | `BOT_TOKEN` | ha | BotFather tokeni |
-| `ADMIN_IDS` | ha | Admin ID (vergul bilan bir nechta) |
+| `ADMIN_IDS` | ha | Admin ID (vergul bilan bir nechta; kod ichida standart admin ID yo'q) |
+| `MINI_APP_URL` | yo'q | Telegram Serverless Mini App URL (`https://app...tgcloud.ai/`) |
 | `SHEETS_WEBHOOK_URL` | yo'q | Apps Script Web app URL |
 | `SHEETS_SECRET` | yo'q | Apps Script'dagi `SECRET` bilan bir xil parol |
 
 ## Cheklovlar
 
-- Bepul hostingda `avtowash.db` yangi versiya yuklanganda o'chib ketishi mumkin, lekin buyurtmalar admin chatida va **Google Sheets'da saqlanadi**.
+- Hostingda doimiy disk sozlanmagan bo'lsa, `avtowash.db` qayta deploy yoki restartdan keyin yo'qolishi mumkin. Google Sheets zaxira nusxasi bo'lishi mumkin, lekin asosiy ma'lumotlar bazasi o'rnini bosmaydi.
 - Render bepul serveri uxlab qolishi mumkin (5-qadamdagi UptimeRobot buni hal qiladi). Bepul hosting shartlari o'zgarib turadi, Render saytida tekshirib oling.
 - Google Sheets ishlamay qolsa ham bot buyurtmalarni qabul qilaveradi (xato faqat logga yoziladi).
 
