@@ -151,7 +151,18 @@ def _notify_admins(order: dict) -> None:
     url = f"https://api.telegram.org/bot{config.BOT_TOKEN}/sendMessage"
     for admin_id in config.ADMIN_IDS:
         try:
-            body = json.dumps({"chat_id": admin_id, "text": message, "parse_mode": "HTML"}).encode()
+            keyboard = {
+                "inline_keyboard": [[
+                    {"text": "Tasdiqlash", "callback_data": f"adm:ok:{order['id']}"},
+                    {"text": "Bekor qilish", "callback_data": f"adm:no:{order['id']}"},
+                ]]
+            }
+            body = json.dumps({
+                "chat_id": admin_id,
+                "text": message,
+                "parse_mode": "HTML",
+                "reply_markup": keyboard,
+            }).encode()
             request = Request(url, data=body, headers={"Content-Type": "application/json"})
             with urlopen(request, timeout=8) as response:
                 if response.status != 200:
