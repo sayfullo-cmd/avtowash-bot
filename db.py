@@ -13,7 +13,7 @@ def now() -> datetime:
 
 
 def _conn():
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -91,6 +91,44 @@ def add_order(o: dict) -> int:
         )
         c.commit()
         return cur.lastrowid
+
+
+def add_order_if_slot_available(o: dict, max_per_slot: int) -> int | None:
+    """Vaqt sig'imini tekshiradi va buyurtmani bitta tranzaksiyada saqlaydi."""
+    with closing(_conn()) as c:
+        c.execute("BEGIN IMMEDIATE")
+        count = c.execute(
+            "SELECT COUNT(*) FROM orders WHERE date=? AND time=? AND status IN ('new','confirmed')",
+            (o["date"], o["time"]),
+        ).fetchone()[0]
+        if count >= max_per_slot:
+            c.rollback()
+            return None
+        cur = c.execute(
+            "INSERT INTO orders (user_id, service, car, date, time, address, lat, lon, phone, "
+            "price, discount, status, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,'new',?)",
+            (
+                o["user_id"], o["service"], o["car"], o["date"], o["time"], o["address"],
+                o.get("lat"), o.get("lon"), o["phone"], o["price"], o.get("discount", 0),
+                now().isoformat(timespec="seconds"),
+            ),
+        )
+        c.commit()
+        return cur.lastrowid
+
+
+def transition_status(oid: int, expected: tuple[str, ...], new_status: str) -> bool:
+    """Buyurtma holatini faqat kutilgan eski holatlardan atomik o'zgartiradi."""
+    if not expected:
+        return False
+    placeholders = ",".join("?" for _ in expected)
+    with closing(_conn()) as c:
+        cur = c.execute(
+            f"UPDATE orders SET status=? WHERE id=? AND status IN ({placeholders})",
+            (new_status, oid, *expected),
+        )
+        c.commit()
+        return cur.rowcount == 1
 
 
 def get_order(oid: int):
