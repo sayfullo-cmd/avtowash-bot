@@ -10,6 +10,11 @@
     const box = $("message"); box.hidden = false; box.className = "message " + kind; box.textContent = text;
   }
   function money(value) { return new Intl.NumberFormat("uz-UZ").format(value) + " so'm"; }
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    })[char]);
+  }
   async function request(path, options = {}) {
     if (!apiBase || apiBase.includes("YOUR-AVTOWASH")) throw new Error("API manzili miniapp/config.js faylida sozlanmagan.");
     if (!tg?.initData) throw new Error("Mini App'ni AvtoWash Telegram botining ichidan oching.");
@@ -29,16 +34,21 @@
     if (!settings) return;
     const service = settings.services.find(x => x.id === $("service").value);
     const car = settings.cars.find(x => x.id === $("car").value);
-    $("price").textContent = service && car ? money(service.price + car.extra) : "—";
+    if (!service || !car) { $("price").textContent = "—"; return; }
+    let total = service.price + car.extra;
+    if (settings.firstOrder && !service.subscription && settings.firstOrderDiscount > 0) {
+      total = Math.floor((total * (100 - settings.firstOrderDiscount) + 50) / 100);
+    }
+    $("price").textContent = money(total) + (settings.firstOrder && !service.subscription ? " · chegirma bilan" : "");
   }
   function renderOrders(items) {
     const root = $("orders-list");
     if (!items.length) { root.innerHTML = '<p class="muted">Hozircha buyurtmalaringiz yo‘q.</p>'; return; }
     root.innerHTML = items.map(order => {
       const status = ({new:"Yangi",confirmed:"Tasdiqlangan",done:"Bajarilgan",cancelled:"Bekor qilingan"})[order.status] || order.status;
-      return '<article class="order-card"><div class="order-top"><strong>Buyurtma #' + order.id + '</strong><span>' + status + '</span></div>' +
-        '<p>' + order.service + ' · ' + order.car + '</p><p>' + order.date + ' · ' + order.time + '</p>' +
-        '<div class="order-bottom"><span>' + order.address + '</span><b>' + money(order.price) + '</b></div></article>';
+      return '<article class="order-card"><div class="order-top"><strong>Buyurtma #' + order.id + '</strong><span>' + escapeHTML(status) + '</span></div>' +
+        '<p>' + escapeHTML(order.service) + ' · ' + escapeHTML(order.car) + '</p><p>' + escapeHTML(order.date) + ' · ' + escapeHTML(order.time) + '</p>' +
+        '<div class="order-bottom"><span>' + escapeHTML(order.address) + '</span><b>' + money(order.price) + '</b></div></article>';
     }).join("");
   }
   async function load() {
@@ -47,11 +57,22 @@
       fill($("service"), settings.services, x => x.name + " · " + money(x.price));
       fill($("car"), settings.cars, x => x.name + (x.extra ? " · +" + money(x.extra) : ""));
       fill($("date"), settings.dates.map(x => ({id:x})), x => x.id);
-      fill($("time"), settings.slots.map(x => ({id:x})), x => x.id);
+      fill($("time"), [], x => x.id);
+      await loadSlots();
       calculate();
       const data = await request("/api/v1/orders"); renderOrders(data.orders);
     } catch (error) { notify(error.message, "error"); $("orders-list").innerHTML = '<p class="muted">Buyurtmalarni yuklab bo‘lmadi.</p>'; }
   }
+  async function loadSlots() {
+    if (!$("date").value) return;
+    try {
+      const data = await request("/api/v1/slots?date=" + encodeURIComponent($("date").value));
+      fill($("time"), data.slots.map(x => ({id:x})), x => x.id);
+    } catch (error) {
+      notify(error.message, "error");
+    }
+  }
+  $("date").addEventListener("change", loadSlots);
   ["service","car"].forEach(id => $(id).addEventListener("change", calculate));
   form.addEventListener("submit", async event => {
     event.preventDefault(); const button = $("submit"); button.disabled = true; button.textContent = "Yuborilmoqda...";
