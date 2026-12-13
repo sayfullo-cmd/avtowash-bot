@@ -478,6 +478,9 @@ async def got_phone(update, ctx):
     digits = re.sub(r"\D", "", phone)
     if len(digits) == 9:  # 901234567 -> 998901234567
         digits = "998" + digits
+    if not 9 <= len(digits) <= 15:
+        await msg.reply_text("Raqam noto'g'ri ko'rinadi. Masalan: +998901234567")
+        return PHONE
     o["phone"] = "+" + digits
     db.save_phone(update.effective_user.id, o["phone"])
     return await goto(update, ctx, CONFIRM)
