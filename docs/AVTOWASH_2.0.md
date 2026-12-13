@@ -56,3 +56,27 @@ Agar amaliy sinovlar muvaffaqiyatli o'tsa, Python bot funksiyalari JavaScript ha
 
 ## Budget hosting tamoyili
 Dastlab mavjud arzon hosting va SQLite bilan ishlash mumkin, lekin SQLite fayli doimiy diskda bo'lishi shart. Agar hosting doimiy disk bermasa, production buyurtmalarini faqat Google Sheets'ga tayanib qoldirmaslik kerak; boshqariladigan PostgreSQL'ga o'tish rejalashtiriladi. Narx va limitlar deploy vaqtida qayta tekshiriladi.
+
+
+## Gibrid Mini App implementatsiyasi
+
+- Frontend: miniapp/ ichidagi HTML, CSS va JavaScript; Telegram Serverless static hosting source = miniapp.
+- Python API: api_server.py; mavjud polling bot bilan bir process va bir SQLite DB_PATH ishlatadi.
+- API start: bot ishga tushganda api_server.start() Render PORT portida HTTP serverni ishga tushiradi; / health-check, /api/v1/config, /api/v1/slots, /api/v1/orders endpointlari mavjud.
+- Auth: Authorization: tma <initData>; Telegram HMAC tekshiruvi serverda, auth_date maksimal 1 soat.
+- Buyurtma: server xizmat/avto/sana/vaqt/manzil/telefonni tekshiradi, narxni C/Python core orqali hisoblaydi va slot sig'imini atomik tekshiradi.
+- Sheets: buyurtma DB'ga yozilgach mavjud Apps Script webhook'iga yuboriladi; xato loglanadi. Adminlarga Telegram Bot API orqali yangi buyurtma xabari yuboriladi.
+- Bot UI: MINI_APP_URL berilsa, reply keyboard va chat menu button Mini App'ni ochadi.
+
+### Deploydan oldin
+
+1. Render'da doimiy disk sozlang va DB_PATH ni disk ichidagi aniq joyga qo'ying. Ephemeral filesystem'da production ma'lumot saqlamang.
+2. Render Environment Variables: MINI_APP_URL, BOT_TOKEN, ADMIN_IDS, SHEETS_WEBHOOK_URL, SHEETS_SECRET.
+3. miniapp/config.js ichida Render API HTTPS URL'ini kiriting.
+4. Serverless static hostni alohida bot loyihasiga deploy qiling; asosiy polling botni Serverless webhook'iga ko'chirmang.
+5. Telegram Mini App URL'ini asosiy bot menyusiga o'rnating.
+6. GitHub Actions testlari, Render health-check va Sheets /sheettest tekshirilmaguncha production mijozlariga e'lon qilmang.
+
+### Keyingi migratsiya
+
+api_server.py ichidagi Telegram initData tekshiruvi, buyurtma yaratish va Sheets sync keyinchalik tgcloud/endpoints/*.js va tgcloud/tasks/*.js modullariga ko'chirilishi mumkin. Ko'chirishda mavjud SQLite buyurtmalarini import qilish va update delivery uchun alohida reja talab qilinadi.
